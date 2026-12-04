@@ -17,16 +17,18 @@
   }
   var tag = TAGS[source] || TAGS.site;
   var slug = (location.pathname.split('/').pop() || 'home').replace(/\.html$/, '') || 'home';
-  var links = document.querySelectorAll('a[href*="amazon.com"]');
-  for (var i = 0; i < links.length; i++) {
+  function decorate(a) {
     try {
-      var u = new URL(links[i].href);
+      var u = new URL(a.href);
+      if (!/(^|\.)amazon\.com$/.test(u.hostname)) return;
       u.searchParams.set('tag', tag);
-      links[i].href = u.toString();
+      a.href = u.toString();
       var m = u.pathname.match(/\/dp\/([A-Z0-9]{10})/);
-      links[i].setAttribute('data-ctl-click', 'amazon/' + slug + '/' + (m ? m[1] : 'other'));
+      a.setAttribute('data-ctl-click', 'amazon/' + slug + '/' + (m ? m[1] : 'other'));
     } catch (e) {}
   }
+  var links = document.querySelectorAll('a[href*="amazon.com"]');
+  for (var i = 0; i < links.length; i++) decorate(links[i]);
   /* GoatCounter: page view on load; clicks are counted by our own handler below (no_events turns off its automatic one). */
   window.goatcounter = { no_events: true };
   var s = document.createElement('script');
@@ -34,11 +36,23 @@
   s.src = 'https://gc.zgo.at/count.js';
   s.setAttribute('data-goatcounter', GC_ENDPOINT);
   document.head.appendChild(s);
-  document.addEventListener('click', function (ev) {
+  /* Links created after load (Fit Finder results) get the channel tag when the visitor first touches them,
+     so every way of opening them (click, middle click, context menu) carries it. */
+  function amazonLink(ev) {
+    var a = ev.target && ev.target.closest && ev.target.closest('a[href*="amazon.com"]');
+    if (a) decorate(a);
+    return a;
+  }
+  function count(ev) {
     try {
-      var a = ev.target.closest && ev.target.closest('a[data-ctl-click]');
-      if (!a || !window.goatcounter || typeof window.goatcounter.count !== 'function') return;
+      var a = amazonLink(ev);
+      if (!a || !a.getAttribute('data-ctl-click')) return;
+      if (ev.type === 'auxclick' && ev.button !== 1) return; /* middle button only; right button is not a visit */
+      if (!window.goatcounter || typeof window.goatcounter.count !== 'function') return;
       window.goatcounter.count({ path: a.getAttribute('data-ctl-click'), title: source + ' | ' + slug, event: true });
     } catch (e) {}
-  }, true);
+  }
+  ['pointerdown', 'focusin', 'contextmenu'].forEach(function (t) { document.addEventListener(t, amazonLink, true); });
+  document.addEventListener('click', count, true);
+  document.addEventListener('auxclick', count, true);
 })();
